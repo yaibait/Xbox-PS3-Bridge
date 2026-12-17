@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.80"
+        android:scaleY="0.80">
+    <!-- Minimalist gamepad body -->
+    <path
+        android:fillColor="#1F2D3D"
+        android:strokeColor="#22C55E"
+        android:strokeWidth="2.8"
+        android:pathData="M34,37 C27,37 22,42 21,49 L18,67 C17.2,72 20.8,76 25.5,76 C28.8,76 31.6,74 33,71 L37,63 L71,63 L75,71 C76.4,74 79.2,76 82.5,76 C87.2,76 90.8,72 90,67 L87,49 C86,42 81,37 74,37 Z" />
+    <!-- D-Pad -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M34,46 h4 v4 h4 v4 h-4 v4 h-4 v-4 h-4 v-4 h4 z" />
+    <!-- Center Xbox/PS bridge indicator -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M54,43 A4,4 0 1,1 53.99,43 Z" />
+    <!-- Face buttons -->
+    <path android:fillColor="#22C55E" android:pathData="M71,54.5 A2.6,2.6 0 1,1 70.99,54.5 Z" />
+    <path android:fillColor="#EF4444" android:pathData="M76.5,49 A2.6,2.6 0 1,1 76.49,49 Z" />
+    <path android:fillColor="#38BDF8" android:pathData="M65.5,49 A2.6,2.6 0 1,1 65.49,49 Z" />
+    <path android:fillColor="#F59E0B" android:pathData="M71,43.5 A2.6,2.6 0 1,1 70.99,43.5 Z" />
+    <!-- USB bridge link bar -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M48,54 h12 a1.5,1.5 0 0,1 0,3 h-12 a1.5,1.5 0 0,1 0,-3 z" />
+    </group>
+</vector>

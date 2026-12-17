@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Xbox PS3 Bridge</string>
+    <string name="header_sub_fmt">%1$s · X360W USB (045e:0719)</string>
+    <string name="root_banner_msg">Cần cấp quyền Root (Magisk) để điều khiển USB &amp; tay cầm.</string>
+    <string name="btn_retry">Thử lại</string>
+    <string name="toast_root_ok">Đã kết nối Root</string>
+    <string name="toast_root_denied">Chưa được cấp quyền Root trong Magisk</string>
+    <string name="toast_root_needed">Cần cấp quyền Root trước</string>
+
+    <string name="tab_pads">Tay cầm</string>
+    <string name="tab_test">Test nút</string>
+    <string name="tab_settings">Cài đặt</string>
+
+    <string name="hero_checking">ĐANG KIỂM TRA…</string>
+    <string name="hero_reading_usb">Đang đọc trạng thái cổng USB…</string>
+    <string name="hero_count_fmt">%1$d / 4 tay</string>
+    <string name="hero_no_root">CHƯA CÓ QUYỀN ROOT</string>
+    <string name="hero_no_root_sub">Cấp quyền Superuser trong Magisk để sử dụng</string>
+    <string name="hero_switching_ps3">ĐANG BẬT CHẾ ĐỘ PS3…</string>
+    <string name="hero_switching_adb">ĐANG QUAY VỀ ADB…</string>
+    <string name="hero_switching_sub">Vui lòng chờ khoảng 2 giây</string>
+    <string name="btn_busy">ĐANG XỬ LÝ…</string>
+    <string name="hero_ps3_title">CHẾ ĐỘ PS3 · 045e:0719</string>
+    <string name="hero_ps3_configured">Đã kết nối với PS3 / PC (CONFIGURED)</string>
+    <string name="hero_ps3_connected">Đã cắm cáp · Đang chờ host nhận…</string>
+    <string name="hero_ps3_ready">Sẵn sàng · Cắm cáp USB vào PS3</string>
+    <string name="hero_adb_title_fmt">CHẾ ĐỘ ADB · %1$s</string>
+    <string name="hero_adb_sub_fmt">Cổng USB đang ở chế độ debug thông thường (%1$s)</string>
+    <string name="btn_enable_ps3">BẬT CHẾ ĐỘ PS3</string>
+    <string name="btn_disable_ps3">VỀ CHẾ ĐỘ ADB (TẮT PS3)</string>
+
+    <string name="idle_countdown_fmt">Tự tắt sau %1$02d:%2$02d (đã rút nguồn / không tương tác)</string>
+    <string name="idle_powered_fmt">Đang cấp nguồn 5V · Tự tắt sau %1$dp khi PS3 tắt</string>
+
+    <string name="bt_unknown">BT: --</string>
+    <string name="bt_on">BT: BẬT</string>
+    <string name="bt_off">BT: TẮT</string>
+    <string name="toast_bt_enabling">Đang bật Bluetooth…</string>
+    <string name="toast_bt_disabling">Đang tắt Bluetooth…</string>
+    <string name="btn_pair">+ Ghép tay</string>
+    <string name="toast_bt_settings_err">Không mở được cài đặt Bluetooth</string>
+    <string name="btn_ping">Ping PS3</string>
+    <string name="toast_enable_ps3_first">Hãy bật chế độ PS3 trước</string>
+    <string name="toast_ping_sent">Đã gửi lại tín hiệu kết nối (08 80) tới PS3</string>
+
+    <string name="sec_slots">DANH SÁCH TAY CẦM (P1 – P4)</string>
+    <string name="sec_slots_hint">Chạm tên để đổi · ▲▼ đổi slot</string>
+    <string name="slot_pinned_fmt">Ghim: %1$s (chưa bật)</string>
+    <string name="slot_empty">Trống · Chờ kết nối tay cầm</string>
+    <string name="btn_test">Test</string>
+    <string name="slot_pressing_fmt">Đang bấm: %1$s</string>
+    <string name="toast_swapped_fmt">Đã đổi P%1$d ↔ P%2$d</string>
+
+    <string name="test_banner_ps3_fmt">Chế độ PS3 đang chạy (EVIOCGRAB) · Đọc trực tiếp đầu ra gửi sang PS3 cho P%1$d.</string>
+    <string name="test_banner_empty_fmt">Slot P%1$d đang trống. Chọn slot có chấm tròn hoặc kết nối thêm tay cầm.</string>
+    <string name="test_banner_adb">Đang ở chế độ ADB · Test qua sự kiện Android (bật chế độ PS3 để khóa nút Home/Back và test đúng gói xuất PS3).</string>
+    <string name="test_raw_key_fmt">Mã phím raw cuối: %1$s%2$s</string>
+    <string name="key_down"> [NHẤN]</string>
+    <string name="key_up"> [THẢ]</string>
+    <string name="key_unmapped">chưa map</string>
+    <string name="test_tip">Mẹo: Nếu tay cầm có nút bị lệch hoặc không sáng trên hình, bấm nút đó và xem dòng \"Mã phím raw cuối\" để ánh xạ lại trong x360w_bridge.c.</string>
+
+    <string name="sec_config">CẤU HÌNH CẦU NỐI</string>
+    <string name="cfg_deadzone">Deadzone analog (chống trôi)</string>
+    <string name="toast_deadzone_fmt">Đã áp dụng deadzone %1$s</string>
+    <string name="cfg_grab">Khóa input khỏi Android (EVIOCGRAB)</string>
+    <string name="cfg_grab_sub">Tránh bấm nhầm màn hình / Home khi chơi (áp dụng khi bật lại PS3)</string>
+    <string name="cfg_verbose">Ghi log chi tiết (verbose)</string>
+    <string name="cfg_verbose_sub">Hữu ích khi debug mã nút hoặc gói tin PS3xPAD</string>
+    <string name="cfg_auto_launch">Tự bật PS3 khi mở ứng dụng</string>
+    <string name="cfg_auto_launch_sub">Mặc định bật ngay khi mở app hoặc khi máy boot vào app này (bấm \"VỀ CHẾ ĐỘ ADB\" để tắt tạm)</string>
+    <string name="toast_auto_launch_on">Sẽ tự bật PS3 khi mở ứng dụng</string>
+    <string name="toast_auto_launch_off">Đã tắt tự bật PS3 khi mở ứng dụng</string>
+    <string name="cfg_auto_boot">Tự bật PS3 sớm qua Magisk (service.d)</string>
+    <string name="cfg_auto_boot_sub">Tùy chọn: tự chạy sau boot kể cả khi không dùng app này làm Home</string>
+    <string name="dlg_auto_boot_title">Bật tự khởi động chế độ PS3?</string>
+    <string name="dlg_auto_boot_msg">Khi khởi động lại, thiết bị sẽ tự chuyển USB sang chế độ PS3 (tắt ADB qua cáp USB). Để quay lại ADB, bạn chỉ cần mở app này và bấm \"VỀ CHẾ ĐỘ ADB\".</string>
+    <string name="btn_enable">Bật</string>
+    <string name="btn_cancel">Hủy</string>
+    <string name="btn_save">Lưu</string>
+    <string name="btn_default">Mặc định</string>
+    <string name="btn_close">Đóng</string>
+    <string name="btn_confirm">Đồng ý</string>
+    <string name="toast_auto_boot_on">Đã bật tự khởi động PS3</string>
+    <string name="toast_auto_boot_err">Không bật được</string>
+    <string name="toast_auto_boot_off">Đã tắt tự khởi động PS3</string>
+
+    <string name="cfg_shutdown">Tự tắt máy khi không tương tác</string>
+    <string name="cfg_shutdown_sub">Đếm ngược khi PS3 tắt / rút nguồn 5V và không bấm tay cầm hay chạm màn hình (tạm dừng khi đang cấp nguồn 5V để tránh tự bật lại).</string>
+    <string name="opt_off">Tắt</string>
+    <string name="opt_min_fmt">%1$dp</string>
+    <string name="toast_shutdown_off">Đã tắt tự động tắt máy</string>
+    <string name="toast_shutdown_fmt">Tự tắt sau %1$d phút khi rút nguồn</string>
+
+    <string name="cfg_language">Ngôn ngữ / Language</string>
+    <string name="cfg_language_sub">Theo ngôn ngữ hệ thống hoặc chọn riêng trong ứng dụng</string>
+    <string name="lang_auto">Tự động</string>
+    <string name="lang_en">English</string>
+    <string name="lang_vi">Tiếng Việt</string>
+
+    <string name="sec_system">HỆ THỐNG &amp; NGUỒN</string>
+    <string name="btn_sys_settings">Cài đặt gốc</string>
+    <string name="btn_magisk">Magisk</string>
+    <string name="toast_no_magisk">Không tìm thấy Magisk</string>
+    <string name="btn_orig_home">Launcher gốc</string>
+    <string name="home_self">Home: App này</string>
+    <string name="home_stock">Home: Gốc</string>
+    <string name="toast_home_self">Đã đặt app làm màn hình chính</string>
+    <string name="toast_home_stock">Đã trả về Launcher gốc</string>
+    <string name="btn_reboot">Khởi động lại</string>
+    <string name="btn_shutdown">Tắt máy</string>
+    <string name="dlg_confirm_title">Xác nhận</string>
+    <string name="dlg_reboot_msg">Khởi động lại thiết bị?</string>
+    <string name="dlg_shutdown_msg">Tắt nguồn thiết bị? (Lưu ý: nếu đang cắm cáp USB với chế độ off-mode-charge=0, máy có thể khởi động lại ngay.)</string>
+
+    <string name="btn_reinstall">Cài lại binary</string>
+    <string name="toast_reinstall_ok">Đã cài lại /data/local/x360w/</string>
+    <string name="toast_reinstall_err">Lỗi cài binary (kiểm tra Root)</string>
+    <string name="btn_guide">Hướng dẫn PS3</string>
+
+    <string name="sec_log">NHẬT KÝ DAEMON</string>
+    <string name="btn_refresh">Làm mới</string>
+    <string name="btn_clear">Xóa</string>
+    <string name="log_loading">(Đang tải log…)</string>
+    <string name="log_empty">(Chưa có log — hãy bật chế độ PS3 để ghi nhận.)</string>
+
+    <string name="dlg_rename_title">Đặt tên tay cầm</string>
+    <string name="toast_open_app_err">Không mở được ứng dụng</string>
+
+    <string name="dlg_guide_title">Hướng dẫn kết nối PS3 CFW</string>
+    <string name="dlg_guide_body">1. Trên PS3 CFW (đã bật Cobra):\n• Cài PS3xPAD v0.8 vào /dev_hdd0/plugins/ps3xpad/\n• Thêm vào /dev_hdd0/boot_plugins.txt:\n  /dev_hdd0/plugins/ps3xpad/xpad_vsh.sprx\n• Khuyên dùng trong xpad_settings.txt: RESPONSE_TIME = 2, RUMBLE = 0\n• Khởi động lại PS3.\n\n2. Trên thiết bị Android này:\n• Ghép Bluetooth các tay Xbox (tối đa 4 tay).\n• App tự bật chế độ PS3 ngay khi khởi động (bấm \"VỀ CHẾ ĐỘ ADB\" để tắt tạm hoặc tắt trong Cài đặt).\n• Cắm cáp USB vào PS3.\n\n3. Tay Xbox One đời đầu (không có BT):\n• Cắm cáp micro-USB thẳng vào cổng USB thứ 2 của PS3.\n\n4. Tự bật / tự tắt:\n• Với off-mode-charge=0, máy tự khởi động khi PS3 cấp nguồn 5V USB.\n• Khi tắt PS3 (mất 5V) và không tương tác, máy tự tắt nguồn nếu đã bật hẹn giờ.\n\n5. Quay lại ADB:\n• Bấm \"VỀ CHẾ ĐỘ ADB (TẮT PS3)\" ngay trên màn hình chính.</string>
+</resources>

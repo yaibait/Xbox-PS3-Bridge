@@ -1,0 +1,8 @@
+x360w_bridge
+xbox-ps3-bridge.apk
+*.idsig
+app/build/
+backup_boot.img
+local.mk
+*.bak
+*.log

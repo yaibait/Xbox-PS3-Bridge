@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Xbox PS3 Bridge</string>
+    <string name="header_sub_fmt">%1$s · X360W USB (045e:0719)</string>
+    <string name="root_banner_msg">Root access (Magisk) is required to control USB and controllers.</string>
+    <string name="btn_retry">Retry</string>
+    <string name="toast_root_ok">Root connected</string>
+    <string name="toast_root_denied">Root not granted in Magisk</string>
+    <string name="toast_root_needed">Grant Root access first</string>
+
+    <string name="tab_pads">Controllers</string>
+    <string name="tab_test">Test Input</string>
+    <string name="tab_settings">Settings</string>
+
+    <string name="hero_checking">CHECKING…</string>
+    <string name="hero_reading_usb">Reading USB port status…</string>
+    <string name="hero_count_fmt">%1$d / 4 pads</string>
+    <string name="hero_no_root">NO ROOT ACCESS</string>
+    <string name="hero_no_root_sub">Grant Superuser access in Magisk to use this app</string>
+    <string name="hero_switching_ps3">ENABLING PS3 MODE…</string>
+    <string name="hero_switching_adb">SWITCHING TO ADB…</string>
+    <string name="hero_switching_sub">Please wait about 2 seconds</string>
+    <string name="btn_busy">WORKING…</string>
+    <string name="hero_ps3_title">PS3 MODE · 045e:0719</string>
+    <string name="hero_ps3_configured">Connected to PS3 / PC (CONFIGURED)</string>
+    <string name="hero_ps3_connected">Cable connected · Waiting for host…</string>
+    <string name="hero_ps3_ready">Ready · Plug USB cable into PS3</string>
+    <string name="hero_adb_title_fmt">ADB MODE · %1$s</string>
+    <string name="hero_adb_sub_fmt">USB port is in standard debug mode (%1$s)</string>
+    <string name="btn_enable_ps3">ENABLE PS3 MODE</string>
+    <string name="btn_disable_ps3">SWITCH TO ADB (STOP PS3)</string>
+
+    <string name="idle_countdown_fmt">Auto-shutdown in %1$02d:%2$02d (unplugged / idle)</string>
+    <string name="idle_powered_fmt">5V power active · Auto-shutdown after %1$dm when PS3 is off</string>
+
+    <string name="bt_unknown">BT: --</string>
+    <string name="bt_on">BT: ON</string>
+    <string name="bt_off">BT: OFF</string>
+    <string name="toast_bt_enabling">Enabling Bluetooth…</string>
+    <string name="toast_bt_disabling">Disabling Bluetooth…</string>
+    <string name="btn_pair">+ Pair</string>
+    <string name="toast_bt_settings_err">Unable to open Bluetooth settings</string>
+    <string name="btn_ping">Ping PS3</string>
+    <string name="toast_enable_ps3_first">Enable PS3 mode first</string>
+    <string name="toast_ping_sent">Re-sent presence signal (08 80) to PS3</string>
+
+    <string name="sec_slots">CONTROLLERS (P1 – P4)</string>
+    <string name="sec_slots_hint">Tap name to rename · ▲▼ reorder</string>
+    <string name="slot_pinned_fmt">Pinned: %1$s (offline)</string>
+    <string name="slot_empty">Empty · Waiting for controller</string>
+    <string name="btn_test">Test</string>
+    <string name="slot_pressing_fmt">Pressed: %1$s</string>
+    <string name="toast_swapped_fmt">Swapped P%1$d ↔ P%2$d</string>
+
+    <string name="test_banner_ps3_fmt">PS3 mode active (EVIOCGRAB) · Reading exact output sent to PS3 for P%1$d.</string>
+    <string name="test_banner_empty_fmt">Slot P%1$d is empty. Select a slot with a dot or connect a controller.</string>
+    <string name="test_banner_adb">ADB mode · Testing via Android events (enable PS3 mode to grab Home/Back and view exact PS3 output).</string>
+    <string name="test_raw_key_fmt">Last raw key: %1$s%2$s</string>
+    <string name="key_down"> [DOWN]</string>
+    <string name="key_up"> [UP]</string>
+    <string name="key_unmapped">unmapped</string>
+    <string name="test_tip">Tip: If a controller has a wrong or missing button, press it and inspect \"Last raw key\" to remap it in x360w_bridge.c.</string>
+
+    <string name="sec_config">BRIDGE SETTINGS</string>
+    <string name="cfg_deadzone">Analog deadzone (anti-drift)</string>
+    <string name="toast_deadzone_fmt">Applied deadzone %1$s</string>
+    <string name="cfg_grab">Grab input from Android (EVIOCGRAB)</string>
+    <string name="cfg_grab_sub">Prevents accidental UI / Home navigation while playing (applies on next PS3 start)</string>
+    <string name="cfg_verbose">Verbose daemon logging</string>
+    <string name="cfg_verbose_sub">Helpful when debugging key codes or PS3xPAD packets</string>
+    <string name="cfg_auto_launch">Auto-enable PS3 when app opens</string>
+    <string name="cfg_auto_launch_sub">Enabled by default on app start or boot into this Home app (tap \"SWITCH TO ADB\" to pause)</string>
+    <string name="toast_auto_launch_on">PS3 mode will auto-enable on app start</string>
+    <string name="toast_auto_launch_off">Disabled auto-enable on app start</string>
+    <string name="cfg_auto_boot">Early PS3 auto-start via Magisk (service.d)</string>
+    <string name="cfg_auto_boot_sub">Optional: starts after boot even if this app is not the Home launcher</string>
+    <string name="dlg_auto_boot_title">Enable early boot PS3 mode?</string>
+    <string name="dlg_auto_boot_msg">After rebooting, the device will automatically switch USB to PS3 mode (disabling USB ADB). Open this app and tap \"SWITCH TO ADB\" anytime to revert.</string>
+    <string name="btn_enable">Enable</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_default">Default</string>
+    <string name="btn_close">Close</string>
+    <string name="btn_confirm">Confirm</string>
+    <string name="toast_auto_boot_on">Enabled early PS3 boot auto-start</string>
+    <string name="toast_auto_boot_err">Failed to enable</string>
+    <string name="toast_auto_boot_off">Disabled early PS3 boot auto-start</string>
+
+    <string name="cfg_shutdown">Auto-shutdown when idle</string>
+    <string name="cfg_shutdown_sub">Counts down when PS3 is off / 5V unplugged with no controller or screen input (paused while 5V is present to avoid reboot loops).</string>
+    <string name="opt_off">Off</string>
+    <string name="opt_min_fmt">%1$dm</string>
+    <string name="toast_shutdown_off">Disabled auto-shutdown</string>
+    <string name="toast_shutdown_fmt">Auto-shutdown after %1$d min when unplugged</string>
+
+    <string name="cfg_language">Language</string>
+    <string name="cfg_language_sub">Follows system language or overrides inside this app</string>
+    <string name="lang_auto">Auto</string>
+    <string name="lang_en">English</string>
+    <string name="lang_vi">Tiếng Việt</string>
+
+    <string name="sec_system">SYSTEM &amp; POWER</string>
+    <string name="btn_sys_settings">System Settings</string>
+    <string name="btn_magisk">Magisk</string>
+    <string name="toast_no_magisk">Magisk not found</string>
+    <string name="btn_orig_home">Stock Launcher</string>
+    <string name="home_self">Home: This App</string>
+    <string name="home_stock">Home: Stock</string>
+    <string name="toast_home_self">Set this app as default Home</string>
+    <string name="toast_home_stock">Restored stock launcher as Home</string>
+    <string name="btn_reboot">Reboot</string>
+    <string name="btn_shutdown">Power Off</string>
+    <string name="dlg_confirm_title">Confirm</string>
+    <string name="dlg_reboot_msg">Reboot this device?</string>
+    <string name="dlg_shutdown_msg">Power off this device? (Note: if USB is plugged in with off-mode-charge=0, it may boot back up immediately.)</string>
+
+    <string name="btn_reinstall">Reinstall binary</string>
+    <string name="toast_reinstall_ok">Reinstalled /data/local/x360w/</string>
+    <string name="toast_reinstall_err">Failed to install binary (check Root)</string>
+    <string name="btn_guide">PS3 Guide</string>
+
+    <string name="sec_log">DAEMON LOG</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="btn_clear">Clear</string>
+    <string name="log_loading">(Loading log…)</string>
+    <string name="log_empty">(No log yet — enable PS3 mode to record output.)</string>
+
+    <string name="dlg_rename_title">Rename controller</string>
+    <string name="toast_open_app_err">Unable to open app</string>
+
+    <string name="dlg_guide_title">PS3 CFW Setup Guide</string>
+    <string name="dlg_guide_body">1. On PS3 CFW (with Cobra enabled):\n• Copy PS3xPAD v0.8 to /dev_hdd0/plugins/ps3xpad/\n• Add to /dev_hdd0/boot_plugins.txt:\n  /dev_hdd0/plugins/ps3xpad/xpad_vsh.sprx\n• Recommended in xpad_settings.txt: RESPONSE_TIME = 2, RUMBLE = 0\n• Reboot PS3.\n\n2. On this Android device:\n• Pair Xbox controllers over Bluetooth (up to 4).\n• The app auto-enables PS3 mode on launch (tap \"SWITCH TO ADB\" to pause or toggle in Settings).\n• Connect the USB cable to PS3.\n\n3. Original Xbox One pad (no Bluetooth):\n• Plug a micro-USB cable directly into the PS3\'s second USB port.\n\n4. Auto power-on / power-off:\n• With off-mode-charge=0, the device boots when PS3 supplies 5V USB power.\n• When PS3 powers off (no 5V) and stays idle, it shuts down automatically if configured.\n\n5. Return to ADB:\n• Tap \"SWITCH TO ADB (STOP PS3)\" on the main screen.</string>
+</resources>
