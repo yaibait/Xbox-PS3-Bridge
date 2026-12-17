@@ -51,10 +51,14 @@ uptime_sec() {
   awk '{printf "%d", $1}' /proc/uptime 2>/dev/null
 }
 
+last_state=""
 write_state() {
+  cur_state="$1:$2:$3"
+  [ "$cur_state" = "$last_state" ] && [ -f "$IDLE_OUT" ] && return 0
   printf "state=%s\nremaining=%s\nlimit=%s\n" "$1" "$2" "$3" > "$IDLE_TMP" 2>/dev/null
   chmod 0644 "$IDLE_TMP" 2>/dev/null
   mv -f "$IDLE_TMP" "$IDLE_OUT" 2>/dev/null
+  last_state="$cur_state"
 }
 
 last_active=$(uptime_sec)

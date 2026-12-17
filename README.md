@@ -40,7 +40,7 @@ Turn a rooted Android phone (no custom kernel or ROM rebuild required) into a de
   - Retries `08 80` presence up to 5 times (`0, 0.5, 1.5, 2.5, 3.5 s`) until the host sends an LED ACK (`00 00 08 4x`), with a `20 ms` settle window for `PS3xPAD` LDD registration.
   - Ignores uninitialized `0/65535` stick values on fresh `uhid` attach so sticks never slam to `-32768`.
   - Optional `EVIOCGRAB` (enabled by default) prevents controllers from navigating Android's UI while playing.
-- **Companion Android app (`dev.binh.xboxps3bridge`, ~141 KB, zero Gradle/AndroidX):**
+- **Companion Android app (`dev.binh.xboxps3bridge`, ~145 KB, zero Gradle/AndroidX):**
   - **English (default) & Vietnamese** UI with an in-app switcher (`Auto / English / Tiếng Việt`) in **Settings**.
   - **Auto-enables PS3 mode on launch** by default (tap **SWITCH TO ADB** to pause for the session, or toggle off in **Settings**).
   - Live P1–P4 cards with MAC, VID:PID, `eventX`, host LED badge, custom nicknames, and live `▲` / `▼` slot reordering (`SIGHUP`).

@@ -40,7 +40,7 @@ Biến một chiếc điện thoại Android đã root (không cần build lại
   - Thử gửi lại gói `08 80` tối đa 5 lần (`0; 0,5; 1,5; 2,5; 3,5 giây`) cho tới khi host trả gói LED (`00 00 08 4x`), kèm nhịp chờ `20 ms` cho `PS3xPAD` đăng ký tay ảo.
   - Bỏ qua giá trị `0/65535` chưa khởi tạo của thiết bị `uhid` mới `ATTACH` để cần không bị lệch kịch góc `-32768`.
   - Mặc định bật `EVIOCGRAB` để tay cầm không bấm nhầm giao diện Android khi chơi.
-- **Ứng dụng Android `Xbox PS3 Bridge` (~141 KB, thuần SDK, không cần Gradle/AndroidX):**
+- **Ứng dụng Android `Xbox PS3 Bridge` (~145 KB, thuần SDK, không cần Gradle/AndroidX):**
   - **Hỗ trợ song ngữ Anh (mặc định) & Tiếng Việt**, có nút chuyển ngay trong **Cài đặt** (`Tự động / English / Tiếng Việt`).
   - **Mặc định tự bật chế độ PS3 khi mở app** (bấm **VỀ CHẾ ĐỘ ADB (TẮT PS3)** để tắt tạm trong phiên, hoặc tắt hẳn trong **Cài đặt**).
   - Hiển thị 4 thẻ P1–P4 (MAC thật, VID:PID, `eventX`, nhãn LED, đặt tên gợi nhớ, đổi thứ tự `▲`/`▼` qua `SIGHUP`).

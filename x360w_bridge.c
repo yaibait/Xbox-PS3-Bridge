@@ -27,10 +27,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/vfs.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -44,7 +46,10 @@
 #define PRESENCE_SETTLE_MS 20
 #define DETACH_GRACE_MS 25000
 #define SCAN_INTERVAL_MS 250
-#define STATUS_MIN_INTERVAL_MS 40
+#define SCAN_FALLBACK_MS 3000
+#define SCAN_RETRY_MS 100
+#define MAX_IGNORED_DEVS 32
+#define STATUS_MIN_INTERVAL_MS 50
 #define ENABLE_SETTLE_MS 40
 #define EP0_READ_SLICE_MS 500
 #define IN_WRITE_TIMEOUT_MS 200
@@ -52,10 +57,14 @@
 #define BTN_MIN_INTERVAL_MS 8
 #define ANALOG_MIN_INTERVAL_MS 16
 #define OUT_READ_SLICE_MS 30
+#define OUT_READ_SLICE_IDLE_MS 100
 #define WAKELOCK_NAME "x360w_bridge"
+#define TMPFS_MAGIC_VAL 0x01021994U
 
 #define STATUS_PATH "/data/local/tmp/x360w_status.txt"
 #define STATUS_TMP_PATH "/data/local/tmp/x360w_status.txt.tmp"
+#define STATUS_TMPFS_PATH "/dev/.x360w_status.txt"
+#define STATUS_TMPFS_TMP "/dev/.x360w_status.txt.tmp"
 #define PING_PATH "/data/local/tmp/x360w_ping"
 #define SLOTS_CONF_PATH "/data/local/x360w/slots.conf"
 #define CONFIG_CONF_PATH "/data/local/x360w/config.conf"
@@ -85,15 +94,36 @@ static volatile sig_atomic_t g_status_urgent = 1;
 static uint64_t g_last_status_ms = 0;
 static uint64_t g_last_activity_ms = 0;
 static uint64_t g_start_ms = 0;
+static const char *g_status_path = STATUS_PATH;
+static const char *g_status_tmp = STATUS_TMP_PATH;
+static bool g_status_is_tmpfs = false;
+static uint64_t g_main_max_ms = 0;
+static uint64_t g_main_stall_logs = 0;
+static uint64_t g_scan_cnt = 0;
+static uint64_t g_scan_max_us = 0;
+static uint64_t g_stat_max_us = 0;
+
+struct ignored_dev {
+    char name[32];
+    ino_t ino;
+    dev_t rdev;
+    bool seen;
+    bool used;
+};
+static struct ignored_dev g_ignored[MAX_IGNORED_DEVS];
 
 static void on_term(int sig) { (void)sig; g_stop = 1; }
 static void on_hup(int sig) { (void)sig; g_reload = 1; }
 static void on_wake(int sig) { (void)sig; }
 
-static uint64_t now_ms(void) {
+static uint64_t now_us(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000L);
+    return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)(ts.tv_nsec / 1000L);
+}
+
+static uint64_t now_ms(void) {
+    return now_us() / 1000ULL;
 }
 
 #define LOG_TS_FMT "[+%llu.%03llus]"
@@ -275,6 +305,13 @@ struct slot {
     char mac_disp[64];   /* Display MAC (reversed byte order for BT uhid) */
     bool has_uniq;
     bool has_rx_ry;
+    bool ev_mono_clock;
+    uint64_t last_mid_ev_ms;
+    int16_t prev_raw_lx, prev_raw_ly, prev_raw_rx, prev_raw_ry;
+    bool has_prev_raw;
+    uint64_t stick_ev;
+    uint64_t stick_dt_hist[5]; /* <12, 12-25, 25-50, 50-100, 100-500 ms */
+    uint64_t bt_gap_logs;
     struct axis_info ax[ABS_CNT];
     struct pad_state st;
 
@@ -299,11 +336,16 @@ struct slot {
     uint64_t ev_cnt;
     uint64_t drop_jitter;
     uint64_t bt_burst;
+    uint64_t ev_age_max_ms;
+    uint64_t ev_age_gt20;
+    uint64_t bt_gap_gt60;
+    uint64_t bt_gap_max_ms;
     uint64_t tx_ok;
     uint64_t tx_btn;
     uint64_t tx_sum_ms;
     uint64_t tx_max_ms;
     uint64_t q_max_ms;
+    uint64_t btn_q_max_ms;
     uint64_t tx_gt20;
     uint64_t tx_eintr;
     uint64_t tx_err;
@@ -315,6 +357,7 @@ static pthread_mutex_t g_usb_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_usb_cv;
 static bool g_usb_enabled = false;
 static uint32_t g_usb_gen = 0;
+static uint64_t g_usb_enabled_ms = 0;
 
 static void mark_status(bool urgent) {
     g_status_dirty = true;
@@ -331,49 +374,75 @@ static void touch_activity(void) {
     pthread_mutex_unlock(&g_usb_mu);
 }
 
+static void init_status_storage(void) {
+    struct statfs sfs;
+    if (access("/dev", W_OK | X_OK) == 0 && statfs("/dev", &sfs) == 0 &&
+        (uint64_t)sfs.f_type == (uint64_t)TMPFS_MAGIC_VAL) {
+        g_status_path = STATUS_TMPFS_PATH;
+        g_status_tmp = STATUS_TMPFS_TMP;
+        g_status_is_tmpfs = true;
+    } else {
+        g_status_path = STATUS_PATH;
+        g_status_tmp = STATUS_TMP_PATH;
+        g_status_is_tmpfs = false;
+    }
+}
+
 static void flush_status_if_due(bool force) {
     uint64_t t = now_ms();
     bool periodic = (t - g_last_status_ms) >= 1000;
     if (!force && !g_status_dirty && !periodic) return;
     if (!force && !g_status_urgent && !periodic && (t - g_last_status_ms) < STATUS_MIN_INTERVAL_MS) return;
 
-    FILE *fp = fopen(STATUS_TMP_PATH, "w");
-    if (!fp) return;
+    uint64_t t0_us = now_us();
+    char buf[2048];
+    int pos = 0;
 
     pthread_mutex_lock(&g_usb_mu);
     bool usb_en = g_usb_enabled;
     int dz = g_deadzone;
     uint64_t idle_sec = (t > g_last_activity_ms) ? ((t - g_last_activity_ms) / 1000ULL) : 0ULL;
-    fprintf(fp, "usb=%d\ndeadzone=%d\ngrab=%d\nverbose=%d\nidle_sec=%llu\n",
-            usb_en ? 1 : 0, dz, g_grab ? 1 : 0, g_verbose ? 1 : 0,
-            (unsigned long long)idle_sec);
-    for (int i = 0; i < MAX_SLOTS; i++) {
+    pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos,
+                    "usb=%d\ndeadzone=%d\ngrab=%d\nverbose=%d\nidle_sec=%llu\n",
+                    usb_en ? 1 : 0, dz, g_grab ? 1 : 0, g_verbose ? 1 : 0,
+                    (unsigned long long)idle_sec);
+    for (int i = 0; i < MAX_SLOTS && pos < (int)sizeof(buf) - 1; i++) {
         struct slot *s = &g_slots[i];
         uint8_t b0 = (uint8_t)((s->st.btn0 & 0xF0) | s->st.dpad_key_mask);
         if (s->st.hat_y < 0) b0 |= 0x01;
         if (s->st.hat_y > 0) b0 |= 0x02;
         if (s->st.hat_x < 0) b0 |= 0x04;
         if (s->st.hat_x > 0) b0 |= 0x08;
-        fprintf(fp, "slot=%d|%d|%s|%s|%s|%s|%s|%u|%u|%u|%u|%u|%d|%d|%d|%d|%d|%d|%u|%d\n",
-                i, s->connected ? 1 : 0,
-                s->connected ? s->ev_path : "",
-                s->has_uniq ? s->mac_disp : "",
-                s->has_uniq ? s->uniq : "",
-                s->connected ? s->vidpid : "",
-                s->connected ? s->dev_name : "",
-                (unsigned)s->led_cmd,
-                (unsigned)b0, (unsigned)s->st.btn1,
-                (unsigned)s->st.tl, (unsigned)s->st.tr,
-                (int)s->st.lx, (int)s->st.ly,
-                (int)s->st.rx, (int)s->st.ry,
-                (int)s->st.hat_x, (int)s->st.hat_y,
-                (unsigned)s->st.last_key, (int)s->st.last_key_val);
+        int w = snprintf(buf + pos, sizeof(buf) - (size_t)pos,
+                         "slot=%d|%d|%s|%s|%s|%s|%s|%u|%u|%u|%u|%u|%d|%d|%d|%d|%d|%d|%u|%d\n",
+                         i, s->connected ? 1 : 0,
+                         s->connected ? s->ev_path : "",
+                         s->has_uniq ? s->mac_disp : "",
+                         s->has_uniq ? s->uniq : "",
+                         s->connected ? s->vidpid : "",
+                         s->connected ? s->dev_name : "",
+                         (unsigned)s->led_cmd,
+                         (unsigned)b0, (unsigned)s->st.btn1,
+                         (unsigned)s->st.tl, (unsigned)s->st.tr,
+                         (int)s->st.lx, (int)s->st.ly,
+                         (int)s->st.rx, (int)s->st.ry,
+                         (int)s->st.hat_x, (int)s->st.hat_y,
+                         (unsigned)s->st.last_key, (int)s->st.last_key_val);
+        if (w > 0) {
+            if (pos + w >= (int)sizeof(buf)) pos = (int)sizeof(buf) - 1;
+            else pos += w;
+        }
     }
     pthread_mutex_unlock(&g_usb_mu);
 
-    fclose(fp);
-    chmod(STATUS_TMP_PATH, 0644);
-    rename(STATUS_TMP_PATH, STATUS_PATH);
+    int fd = open(g_status_tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    if (pos > 0) (void)write(fd, buf, (size_t)pos);
+    (void)fchmod(fd, 0644);
+    close(fd);
+    rename(g_status_tmp, g_status_path);
+    uint64_t dt_us = now_us() - t0_us;
+    if (dt_us > g_stat_max_us) g_stat_max_us = dt_us;
     g_status_dirty = false;
     g_status_urgent = false;
     g_last_status_ms = t;
@@ -572,6 +641,7 @@ static void usb_set_enabled(bool enabled) {
     pthread_mutex_lock(&g_usb_mu);
     g_usb_enabled = enabled;
     g_usb_gen++;
+    if (enabled) g_usb_enabled_ms = now;
     if (enabled) {
         for (int i = 0; i < MAX_SLOTS; i++) {
             g_slots[i].next_tx_at = 0;
@@ -666,6 +736,7 @@ static void load_slots_conf(void) {
 
 static void *usb_in_thread(void *arg) {
     (void)arg;
+    (void)setpriority(PRIO_PROCESS, 0, -15);
     int fds[MAX_SLOTS] = { -1, -1, -1, -1 };
     int err_streak[MAX_SLOTS] = { 0, 0, 0, 0 };
     uint32_t seen_gen = 0;
@@ -874,6 +945,9 @@ static void *usb_in_thread(void *arg) {
                     if (dirty_since > 0 && t_wr0 > dirty_since) {
                         uint64_t q_ms = t_wr0 - dirty_since;
                         if (q_ms > g_slots[chosen].q_max_ms) g_slots[chosen].q_max_ms = q_ms;
+                        if (was_btn && q_ms > g_slots[chosen].btn_q_max_ms) {
+                            g_slots[chosen].btn_q_max_ms = q_ms;
+                        }
                     }
                     g_slots[chosen].next_tx_at = t_now + TX_MIN_GAP_MS;
                     g_slots[chosen].next_analog_at = t_now + ANALOG_MIN_INTERVAL_MS;
@@ -899,6 +973,7 @@ static void *usb_in_thread(void *arg) {
 
 static void *usb_out_thread(void *arg) {
     (void)arg;
+    (void)setpriority(PRIO_PROCESS, 0, -5);
     int fds[MAX_SLOTS] = { -1, -1, -1, -1 };
     uint32_t seen_gen = 0;
     uint8_t buf[1024];
@@ -909,12 +984,22 @@ static void *usb_out_thread(void *arg) {
     while (!g_stop) {
         uint32_t gen = 0;
         bool enabled = false;
+        bool fast_out = false;
         pthread_mutex_lock(&g_usb_mu);
         while (!g_stop && !g_usb_enabled) {
             pthread_cond_wait(&g_usb_cv, &g_usb_mu);
         }
         enabled = g_usb_enabled;
         gen = g_usb_gen;
+        if (enabled) {
+            uint64_t now = now_ms();
+            if (now <= g_usb_enabled_ms || (now - g_usb_enabled_ms) < 3000) fast_out = true;
+            for (int k = 0; k < MAX_SLOTS && !fast_out; k++) {
+                if ((g_slots[k].connected || g_slots[k].usb_present) && !g_slots[k].host_acked) {
+                    fast_out = true;
+                }
+            }
+        }
         pthread_mutex_unlock(&g_usb_mu);
 
         if (g_stop || !enabled) continue;
@@ -938,7 +1023,8 @@ static void *usb_out_thread(void *arg) {
             }
         }
 
-        if (has_tmr) arm_timer_ms(tmr, OUT_READ_SLICE_MS);
+        int slice_ms = fast_out ? OUT_READ_SLICE_MS : OUT_READ_SLICE_IDLE_MS;
+        if (has_tmr) arm_timer_ms(tmr, slice_ms);
         ssize_t n = read(fds[i], buf, sizeof(buf));
         int err = errno;
         if (has_tmr) arm_timer_ms(tmr, 0);
@@ -1197,9 +1283,54 @@ static void load_initial_state(struct slot *s, bool is_attach) {
     s->st.last_key_val = 0;
 }
 
-static void scan_input_devices(void) {
+static void ignored_evict_name(const char *name) {
+    for (int i = 0; i < MAX_IGNORED_DEVS; i++) {
+        if (g_ignored[i].used && strcmp(g_ignored[i].name, name) == 0) {
+            g_ignored[i].used = false;
+        }
+    }
+}
+
+static void ignored_clear_all(void) {
+    memset(g_ignored, 0, sizeof(g_ignored));
+}
+
+static bool ignored_check_and_mark(const char *name, ino_t ino, dev_t rdev) {
+    for (int i = 0; i < MAX_IGNORED_DEVS; i++) {
+        if (g_ignored[i].used && g_ignored[i].ino == ino && g_ignored[i].rdev == rdev &&
+            strcmp(g_ignored[i].name, name) == 0) {
+            g_ignored[i].seen = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void ignored_add(const char *name, ino_t ino, dev_t rdev) {
+    int free_idx = -1;
+    for (int i = 0; i < MAX_IGNORED_DEVS; i++) {
+        if (g_ignored[i].used && strcmp(g_ignored[i].name, name) == 0) {
+            free_idx = i;
+            break;
+        }
+        if (!g_ignored[i].used && free_idx < 0) free_idx = i;
+    }
+    if (free_idx < 0) return;
+    snprintf(g_ignored[free_idx].name, sizeof(g_ignored[free_idx].name), "%s", name);
+    g_ignored[free_idx].ino = ino;
+    g_ignored[free_idx].rdev = rdev;
+    g_ignored[free_idx].seen = true;
+    g_ignored[free_idx].used = true;
+}
+
+static bool scan_input_devices(void) {
+    uint64_t t0_us = now_us();
+    bool need_retry = false;
     DIR *dir = opendir("/dev/input");
-    if (!dir) return;
+    if (!dir) return false;
+
+    for (int i = 0; i < MAX_IGNORED_DEVS; i++) g_ignored[i].seen = false;
+
     struct dirent *de;
     while ((de = readdir(dir)) != NULL) {
         if (strncmp(de->d_name, "event", 5) != 0) continue;
@@ -1207,13 +1338,25 @@ static void scan_input_devices(void) {
         snprintf(path, sizeof(path), "/dev/input/%s", de->d_name);
         if (path_already_open(path)) continue;
 
+        /* Skip already-probed non-gamepad nodes via stat() to avoid close() RCU stalls (29-110ms on event0) */
+        struct stat st;
+        if (stat(path, &st) != 0) {
+            need_retry = true;
+            continue;
+        }
+        if (ignored_check_and_mark(de->d_name, st.st_ino, st.st_rdev)) continue;
+
         int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-        if (fd < 0) continue;
+        if (fd < 0) {
+            if (errno == EACCES || errno == ENOENT || errno == EAGAIN) need_retry = true;
+            continue;
+        }
 
         struct input_id id;
         char name[128], uniq[64];
         if (!is_supported_gamepad(fd, &id, name, sizeof(name), uniq, sizeof(uniq))) {
             close(fd);
+            ignored_add(de->d_name, st.st_ino, st.st_rdev);
             continue;
         }
         int idx = find_slot_for_device(uniq);
@@ -1229,6 +1372,15 @@ static void scan_input_devices(void) {
 
         struct slot *s = &g_slots[idx];
         s->ev_fd = fd;
+        s->ev_mono_clock = false;
+        s->last_mid_ev_ms = 0;
+        s->has_prev_raw = false;
+#ifdef EVIOCSCLOCKID
+        {
+            int clkid = CLOCK_MONOTONIC;
+            if (ioctl(fd, EVIOCSCLOCKID, &clkid) == 0) s->ev_mono_clock = true;
+        }
+#endif
         snprintf(s->ev_path, sizeof(s->ev_path), "%s", path);
         snprintf(s->dev_name, sizeof(s->dev_name), "%s", name);
         snprintf(s->vidpid, sizeof(s->vidpid), "%04x:%04x", id.vendor, id.product);
@@ -1247,12 +1399,21 @@ static void scan_input_devices(void) {
         }
         load_initial_state(s, true);
         uint64_t dt = now_ms() - g_start_ms;
-        printf(LOG_TS_FMT "[slot %d] ATTACH %s %s name=\"%s\" mac=\"%s\" rx_ry=%d\n",
+        printf(LOG_TS_FMT "[slot %d] ATTACH %s %s name=\"%s\" mac=\"%s\" rx_ry=%d mono=%d\n",
                (unsigned long long)(dt / 1000ULL), (unsigned long long)(dt % 1000ULL),
-               idx, path, s->vidpid, name, s->mac_disp, s->has_rx_ry);
+               idx, path, s->vidpid, name, s->mac_disp, s->has_rx_ry, s->ev_mono_clock ? 1 : 0);
         slot_set_connected(s, true, false);
     }
     closedir(dir);
+
+    for (int i = 0; i < MAX_IGNORED_DEVS; i++) {
+        if (g_ignored[i].used && !g_ignored[i].seen) g_ignored[i].used = false;
+    }
+
+    uint64_t dt_us = now_us() - t0_us;
+    g_scan_cnt++;
+    if (dt_us > g_scan_max_us) g_scan_max_us = dt_us;
+    return need_retry;
 }
 
 static void detach_slot(struct slot *s, bool immediate) {
@@ -1263,6 +1424,9 @@ static void detach_slot(struct slot *s, bool immediate) {
            s->id, s->ev_path, s->mac_disp, immediate ? " (immediate)" : " (grace 25s)");
     close(s->ev_fd);
     s->ev_fd = -1;
+    s->ev_mono_clock = false;
+    s->last_mid_ev_ms = 0;
+    s->has_prev_raw = false;
     s->ev_path[0] = '\0';
     memset(&s->st, 0, sizeof(s->st));
     slot_set_connected(s, false, immediate);
@@ -1390,6 +1554,57 @@ static void drain_evdev(struct slot *s) {
             } else if (evs[i].type == EV_SYN && evs[i].code == SYN_REPORT) {
                 s->ev_cnt++;
                 syns++;
+                uint64_t cur_ms = now_ms();
+                uint64_t ev_ms = cur_ms;
+                if (s->ev_mono_clock) {
+                    ev_ms = (uint64_t)evs[i].time.tv_sec * 1000ULL +
+                            (uint64_t)(evs[i].time.tv_usec / 1000L);
+                    if (cur_ms > ev_ms) {
+                        uint64_t age = cur_ms - ev_ms;
+                        if (age > s->ev_age_max_ms) s->ev_age_max_ms = age;
+                        if (age >= 20) s->ev_age_gt20++;
+                    }
+                }
+                int16_t rlx = s->st.raw_lx, rly = s->st.raw_ly;
+                int16_t rrx = s->st.raw_rx, rry = s->st.raw_ry;
+                int max_d = 0;
+                if (s->has_prev_raw) {
+                    int d0 = abs((int)rlx - (int)s->prev_raw_lx);
+                    int d1 = abs((int)rly - (int)s->prev_raw_ly);
+                    int d2 = abs((int)rrx - (int)s->prev_raw_rx);
+                    int d3 = abs((int)rry - (int)s->prev_raw_ry);
+                    max_d = d0;
+                    if (d1 > max_d) max_d = d1;
+                    if (d2 > max_d) max_d = d2;
+                    if (d3 > max_d) max_d = d3;
+                }
+                s->prev_raw_lx = rlx; s->prev_raw_ly = rly;
+                s->prev_raw_rx = rrx; s->prev_raw_ry = rry;
+                s->has_prev_raw = true;
+                if (max_d >= 512) {
+                    s->stick_ev++;
+                    if (s->last_mid_ev_ms > 0 && ev_ms > s->last_mid_ev_ms) {
+                        uint64_t gap = ev_ms - s->last_mid_ev_ms;
+                        if (gap < 500) {
+                            int bi = (gap < 12) ? 0 : (gap < 25) ? 1 : (gap < 50) ? 2 :
+                                     (gap < 100) ? 3 : 4;
+                            s->stick_dt_hist[bi]++;
+                        }
+                        if (gap >= 60 && gap <= 500 && max_d >= 1024) {
+                            s->bt_gap_gt60++;
+                            if (gap > s->bt_gap_max_ms) s->bt_gap_max_ms = gap;
+                            if (g_verbose || s->bt_gap_logs < 15) {
+                                s->bt_gap_logs++;
+                                uint64_t dt = cur_ms - g_start_ms;
+                                printf(LOG_TS_FMT "[slot %d] BT_GAP %llums d=%d\n",
+                                       (unsigned long long)(dt / 1000ULL),
+                                       (unsigned long long)(dt % 1000ULL),
+                                       s->id, (unsigned long long)gap, max_d);
+                            }
+                        }
+                    }
+                    s->last_mid_ev_ms = ev_ms;
+                }
                 if (dirty) {
                     slot_push_report(s, urgent);
                     dirty = false;
@@ -1411,6 +1626,7 @@ static void drain_evdev(struct slot *s) {
 
 static void *usb_ep0_thread(void *arg) {
     int ep0 = *(int *)arg;
+    (void)setpriority(PRIO_PROCESS, 0, -5);
     timer_t tmr = 0;
     bool has_tmr = (create_thread_timer(&tmr, SIGUSR1) == 0);
 
@@ -1551,6 +1767,10 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    wakelock_set(true);
+    (void)setpriority(PRIO_PROCESS, 0, -15);
+    init_status_storage();
+
     g_start_ms = now_ms();
     g_last_activity_ms = g_start_ms;
     pthread_t ep0_thr, in_thr, out_thr;
@@ -1558,24 +1778,52 @@ int main(int argc, char **argv) {
     pthread_create(&in_thr, NULL, usb_in_thread, NULL);
     pthread_create(&out_thr, NULL, usb_out_thread, NULL);
 
-    wakelock_set(true);
-    (void)setpriority(PRIO_PROCESS, 0, -10);
-    printf("[x360w_bridge] READY on %s (grab=%d deadzone=%d verbose=%d)\n",
-           g_ffs_dir, g_grab, g_deadzone, g_verbose);
+    int inot_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    bool has_inot = false;
+    if (inot_fd >= 0) {
+        if (inotify_add_watch(inot_fd, "/dev/input",
+                              IN_CREATE | IN_ATTRIB | IN_MOVED_TO | IN_DELETE) >= 0) {
+            has_inot = true;
+        } else {
+            close(inot_fd);
+            inot_fd = -1;
+        }
+    }
 
-    scan_input_devices();
+    printf("[x360w_bridge] READY on %s (grab=%d deadzone=%d verbose=%d inotify=%d status=%s)\n",
+           g_ffs_dir, g_grab, g_deadzone, g_verbose,
+           has_inot ? 1 : 0, g_status_is_tmpfs ? "tmpfs" : "disk");
+
+    bool scan_retry = scan_input_devices();
+    /* Exclude initial startup scan (which probes event0..N once) from runtime scan_max */
+    uint64_t init_scan_us = g_scan_max_us;
+    g_scan_max_us = 0;
     flush_status_if_due(true);
-    uint64_t next_scan = now_ms() + SCAN_INTERVAL_MS;
+    if (g_status_is_tmpfs) {
+        unlink(STATUS_PATH);
+        if (symlink(g_status_path, STATUS_PATH) < 0) {
+            fprintf(stderr, "[x360w_bridge] symlink %s -> %s failed: %s (falling back)\n",
+                    STATUS_PATH, g_status_path, strerror(errno));
+            g_status_is_tmpfs = false;
+            g_status_path = STATUS_PATH;
+            g_status_tmp = STATUS_TMP_PATH;
+            flush_status_if_due(true);
+        }
+    }
+
+    struct stat dir_st;
+    time_t last_dir_mtime = 0, last_dir_ctime = 0;
+    if (stat("/dev/input", &dir_st) == 0) {
+        last_dir_mtime = dir_st.st_mtime;
+        last_dir_ctime = dir_st.st_ctime;
+    }
+    bool scan_pending = false;
+    uint64_t next_scan = now_ms() + (scan_retry ? SCAN_RETRY_MS
+                                                : (has_inot ? SCAN_FALLBACK_MS : SCAN_INTERVAL_MS));
 
     while (!g_stop) {
-        if (g_reload) {
-            g_reload = 0;
-            handle_reload();
-        }
-        flush_status_if_due(false);
-
-        struct pollfd pfds[MAX_SLOTS];
-        int map[MAX_SLOTS];
+        struct pollfd pfds[MAX_SLOTS + 1];
+        int map[MAX_SLOTS + 1];
         int nfds = 0;
 
         for (int i = 0; i < MAX_SLOTS; i++) {
@@ -1585,22 +1833,59 @@ int main(int argc, char **argv) {
                 map[nfds++] = i;
             }
         }
+        if (has_inot) {
+            pfds[nfds].fd = inot_fd;
+            pfds[nfds].events = POLLIN;
+            map[nfds++] = -1;
+        }
 
         uint64_t t = now_ms();
         int timeout = (next_scan > t) ? (int)(next_scan - t) : 10;
         if (g_status_dirty && timeout > STATUS_MIN_INTERVAL_MS) {
             timeout = STATUS_MIN_INTERVAL_MS;
         }
+        if (timeout > 1000) timeout = 1000;
         int pr = poll(nfds > 0 ? pfds : NULL, (nfds_t)nfds, timeout);
         if (pr < 0) {
-            if (errno == EINTR) continue;
+            if (errno == EINTR) {
+                if (g_reload) {
+                    g_reload = 0;
+                    handle_reload();
+                    flush_status_if_due(true);
+                }
+                continue;
+            }
             fprintf(stderr, "poll error: %s\n", strerror(errno));
             break;
         }
 
+        uint64_t loop_t0 = now_ms();
         if (pr > 0) {
             for (int i = 0; i < nfds; i++) {
                 if (!pfds[i].revents) continue;
+                if (map[i] < 0) {
+                    char ibuf[1024] __attribute__((aligned(__alignof__(struct inotify_event))));
+                    for (;;) {
+                        ssize_t nr = read(inot_fd, ibuf, sizeof(ibuf));
+                        if (nr <= 0) break;
+                        for (ssize_t off = 0; off < nr; ) {
+                            struct inotify_event *ie = (struct inotify_event *)(ibuf + off);
+                            if (ie->mask & IN_Q_OVERFLOW) {
+                                ignored_clear_all();
+                                scan_pending = true;
+                            } else if (ie->len > 0 && strncmp(ie->name, "event", 5) == 0) {
+                                if (ie->mask & (IN_DELETE | IN_CREATE | IN_MOVED_TO)) {
+                                    ignored_evict_name(ie->name);
+                                }
+                                if (ie->mask & (IN_CREATE | IN_ATTRIB | IN_MOVED_TO)) {
+                                    scan_pending = true;
+                                }
+                            }
+                            off += (ssize_t)(sizeof(struct inotify_event) + ie->len);
+                        }
+                    }
+                    continue;
+                }
                 struct slot *s = &g_slots[map[i]];
                 if (pfds[i].revents & (POLLHUP | POLLERR | POLLNVAL)) {
                     detach_slot(s, false);
@@ -1610,34 +1895,95 @@ int main(int argc, char **argv) {
             }
         }
 
-        if (now_ms() >= next_scan) {
-            scan_input_devices();
-            next_scan = now_ms() + SCAN_INTERVAL_MS;
+        bool did_reload = false;
+        if (g_reload) {
+            g_reload = 0;
+            did_reload = true;
+            handle_reload();
+        }
+
+        uint64_t t_after = now_ms();
+        if (!scan_pending && t_after >= next_scan) {
+            if (scan_retry || !has_inot) {
+                scan_pending = true;
+            } else if (stat("/dev/input", &dir_st) == 0 &&
+                       (dir_st.st_mtime != last_dir_mtime || dir_st.st_ctime != last_dir_ctime)) {
+                last_dir_mtime = dir_st.st_mtime;
+                last_dir_ctime = dir_st.st_ctime;
+                scan_pending = true;
+            } else {
+                next_scan = t_after + SCAN_FALLBACK_MS;
+            }
+        }
+        if (scan_pending) {
+            scan_pending = false;
+            scan_retry = scan_input_devices();
+            if (stat("/dev/input", &dir_st) == 0) {
+                last_dir_mtime = dir_st.st_mtime;
+                last_dir_ctime = dir_st.st_ctime;
+            }
+            next_scan = now_ms() + (scan_retry ? SCAN_RETRY_MS
+                                               : (has_inot ? SCAN_FALLBACK_MS : SCAN_INTERVAL_MS));
+        }
+
+        flush_status_if_due(false);
+        if (!did_reload) {
+            uint64_t loop_ms = now_ms() - loop_t0;
+            if (loop_ms > g_main_max_ms) g_main_max_ms = loop_ms;
+            if (loop_ms >= 25 && (g_verbose || g_main_stall_logs < 20)) {
+                g_main_stall_logs++;
+                uint64_t dt = now_ms() - g_start_ms;
+                fprintf(stderr, "[+%llu.%03llus][warn] main stall %llums\n",
+                        (unsigned long long)(dt / 1000ULL), (unsigned long long)(dt % 1000ULL),
+                        (unsigned long long)loop_ms);
+            }
         }
     }
 
     printf("[x360w_bridge] SHUTDOWN\n");
     g_stop = 1;
+    if (inot_fd >= 0) close(inot_fd);
     for (int i = 0; i < MAX_SLOTS; i++) detach_slot(&g_slots[i], true);
     usb_set_enabled(false);
     unlink(STATUS_PATH);
     unlink(STATUS_TMP_PATH);
+    if (g_status_is_tmpfs) {
+        unlink(STATUS_TMPFS_PATH);
+        unlink(STATUS_TMPFS_TMP);
+    }
     pthread_kill(ep0_thr, SIGUSR1);
     pthread_kill(in_thr, SIGUSR1);
     pthread_kill(out_thr, SIGUSR2);
     pthread_join(ep0_thr, NULL);
     pthread_join(in_thr, NULL);
     pthread_join(out_thr, NULL);
+    printf("[x360w_bridge] loop main_max=%llums init_scan=%llums scan_n=%llu scan_max=%lluus stat_max=%lluus\n",
+           (unsigned long long)g_main_max_ms,
+           (unsigned long long)(init_scan_us / 1000ULL),
+           (unsigned long long)g_scan_cnt,
+           (unsigned long long)g_scan_max_us,
+           (unsigned long long)g_stat_max_us);
     for (int i = 0; i < MAX_SLOTS; i++) {
         if (g_slots[i].ev_cnt || g_slots[i].tx_ok || g_slots[i].tx_eintr || g_slots[i].tx_err) {
             uint64_t avg = g_slots[i].tx_ok ? (g_slots[i].tx_sum_ms / g_slots[i].tx_ok) : 0;
-            printf("[slot %d] stats ev=%llu drop=%llu burst=%llu tx_ok=%llu btn=%llu q_max=%llums avg=%llums max=%llums gt20=%llu eintr=%llu err=%llu\n",
+            printf("[slot %d] stats ev=%llu sev=%llu drop=%llu burst=%llu ev_max=%llums ev_gt20=%llu gap60=%llu gap_max=%llums dt_h=%llu/%llu/%llu/%llu/%llu tx_ok=%llu btn=%llu q_max=%llums bq_max=%llums avg=%llums max=%llums gt20=%llu eintr=%llu err=%llu\n",
                    i, (unsigned long long)g_slots[i].ev_cnt,
+                   (unsigned long long)g_slots[i].stick_ev,
                    (unsigned long long)g_slots[i].drop_jitter,
                    (unsigned long long)g_slots[i].bt_burst,
+                   (unsigned long long)g_slots[i].ev_age_max_ms,
+                   (unsigned long long)g_slots[i].ev_age_gt20,
+                   (unsigned long long)g_slots[i].bt_gap_gt60,
+                   (unsigned long long)g_slots[i].bt_gap_max_ms,
+                   (unsigned long long)g_slots[i].stick_dt_hist[0],
+                   (unsigned long long)g_slots[i].stick_dt_hist[1],
+                   (unsigned long long)g_slots[i].stick_dt_hist[2],
+                   (unsigned long long)g_slots[i].stick_dt_hist[3],
+                   (unsigned long long)g_slots[i].stick_dt_hist[4],
                    (unsigned long long)g_slots[i].tx_ok,
                    (unsigned long long)g_slots[i].tx_btn,
                    (unsigned long long)g_slots[i].q_max_ms,
+                   (unsigned long long)g_slots[i].btn_q_max_ms,
                    (unsigned long long)avg,
                    (unsigned long long)g_slots[i].tx_max_ms,
                    (unsigned long long)g_slots[i].tx_gt20,

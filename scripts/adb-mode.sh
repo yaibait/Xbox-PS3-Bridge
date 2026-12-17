@@ -24,7 +24,7 @@ if [ -f "$PIDFILE" ]; then
   rm -f "$PIDFILE"
 fi
 pkill -f x360w_bridge 2>/dev/null || true
-rm -f /data/local/tmp/x360w_status.txt /data/local/tmp/x360w_status.txt.tmp /data/local/tmp/x360w_ping
+rm -f /data/local/tmp/x360w_status.txt /data/local/tmp/x360w_status.txt.tmp /dev/.x360w_status.txt /dev/.x360w_status.txt.tmp /data/local/tmp/x360w_ping
 printf "x360w_bridge" > /sys/power/wake_unlock 2>/dev/null || true
 sleep 0.2
 
